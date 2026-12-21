@@ -18,10 +18,10 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 ## Size the Change
 
 * Small: one source file and its test, no new public item, no new file.
-  Checks: its own test, the linter, the type check, the formatter; review your own diff against the Review list. No subagents, no gates.
-* Normal: anything bigger.
-  Checks: the tests of the touched crate or package; crapper and dryer on the code you changed; File Size; one review agent.
-* Work closes (a feature is done, or the user asks): the whole suite, every gate over the project, and the mutator.
+  Checks: its own test, the linter, the type check, the formatter on the changed files; re-read the map line of each changed file; review your own diff against the Review list. No subagents, no gates.
+* Normal: more than one source file, or a new public item.
+  Checks: the tests of the touched crate or package; crapper and dryer on the code you changed; `loc.py --changed`; `check_maps.py --changed`; Review.
+* Work closes only when the user says so: the whole suite, every gate over the project, and the mutator.
 
 ## Hold the Line
 
@@ -37,7 +37,10 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * Add no dependency without the user's agreement.
 * Update the docs your change makes false.
 * Behavior a user sees outside the tests (CLI, UI): run it once.
-* Keep the main thread small: send bulky reading to an agent, keep its summary.
+* Never bypass hooks or checks: no `--no-verify`, no new `#[allow]` or `@ts-ignore`, no skipped CI.
+* Add no option, parameter, trait or layer the task does not use now.
+* No comments that narrate the change; no compatibility shims nobody asked for.
+* Library code returns errors; it does not `unwrap`, `panic` or exit.
 
 # Find
 
@@ -46,19 +49,19 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * The map is a tree of `MAP.md` files in the project. It lives in the project, never in this skill.
 * A folder needs a map when it holds source files or source subfolders. Generated, vendored, build output and fixture folders get no map; list them in `.mapignore` at the root.
 * Each `MAP.md` describes its own folder only, in general words:
-  * the first line: what this folder is for;
-  * what it owns, and what it does not;
-  * each subfolder as a list item: `` - `name/` - what it is for ``;
-  * each source file as a list item: `` - `name.rs` - the module it holds ``.
+  * the intro: the first line says what this folder is for; then what it owns, and what it does not; at most 10 lines;
+  * one entry per subfolder: `` - `name/` - what it is for ``;
+  * one entry per source file: `` - `name.rs` - the module it holds ``.
+* An entry is one line. No line is over 120 characters.
 * Do not list the insides of a file: the File Size limit keeps a file small enough to read.
-* At most 40 lines of at most 120 characters. When it does not fit, the folder needs more structure: split it.
+* More than 30 entries: report it and propose a split. Never move code to fit a map.
 * Navigate the tree: read the root map, go down only into the folder whose line holds the job, open code when the map has led you to the file.
 * When the task or an error names the file, go there; the map is for finding where a job lives.
 * No root map yet: create it in a commit of its own before the first change, never inside a Small change. Create a deeper map when you first work in that folder.
 * Update the map of the folder you changed in the same commit: a file added, removed, renamed, or holding another module now. Update the parent map only when the folder's purpose changed, or the folder was added, removed or renamed.
 * When a change moves a job between files, update both lines.
 * When a map line led you wrong, fix that line in the same change.
-* `python3 <skill>/tools/check_maps.py` checks the tree: a root map; every map reachable from the root; every source file and subfolder listed; every listed name exists; the size limits. Unmapped subfolders are allowed. The project may copy it and run it as a test or a pre-commit hook.
+* `python3 <skill>/tools/check_maps.py [--changed | PATH ...]` checks the tree: a root map; every map reachable from the root; every source file and subfolder listed; every listed name exists; the limits above.
 
 ## Find Before You Write
 
@@ -66,7 +69,7 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * Search by meaning, not by the name you would give it: walk the map tree down to the files whose line holds the job and read them, then grep the core expression of the job, because an inline copy shows up in no map.
 * Found and it fits: call it.
 * Found but it does not fit: extend that one; never write a second one beside it.
-* Not found, and the new item is public or crosses a module: a read-only agent searches on its own from the job sentence. Give it the sentence, not your conclusion. It walks the map tree first, then reads the code of every file the map points it to as a likely holder of the job, then greps the core expression; it answers with path:line of what does the job or a part of it, or "nothing alike" with the maps and files it read.
+* Not found, and the new item is public or crosses a module: a read-only agent searches on its own from the job sentence. One agent per change gets every such sentence at once. Give it the sentences, not your conclusion. It walks the map tree first, then reads the code of every file the map points it to as a likely holder of the job, then greps the core expression; it answers with path:line of what does the job or a part of it, or "nothing alike" with the maps and files it read.
 * Not found, and it is a private helper split out of your own function: the grep is enough.
 * Found in the wrong place: move it where every caller can reach it, in a commit of its own.
 * Test code follows the same rule.
@@ -75,7 +78,6 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 
 * Get the data shape right before you write the logic.
 * One decision lives in one place.
-* Take complexity out before you add anything.
 * When the requirement fits the design, ship the smallest edit that solves it. When it does not, do not bolt it on: build what you would have built if it had been there from the start, and deliver it in pieces (scope: Hold the Line).
 * Shape the domain so illegal states cannot be written.
 * Parse outside data once, where it enters; inside, trust it.
@@ -84,6 +86,7 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * If the code is already clear and local, leave it.
 * Running an operation twice, or after a crash halfway through, ends in the same state.
 * If two actors do not need the same mutable thing, give each its own. If they do, allow one writer, and enforce that in the structure.
+* Delete dead code only when nothing inside or outside the project can reach it.
 
 # Build
 
@@ -110,7 +113,7 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * Reproduce it.
 * Fix the cause.
 * A guard that only hides the crash is not a fix.
-* A timing test red under load: run it alone. Green alone is the load; red alone is a fault.
+* A test red only under load is a race or a timeout assumption: report it; never retry it until green.
 
 ## Attack the Premise
 
@@ -123,7 +126,7 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 
 # Check
 
-Run the checks of the change's size (Size the Change). Gate commands come from the project rules; a gate with no command or no tool for the language is PASSED OVER.
+Run the checks of the change's size (Size the Change). Gate commands come from the project rules. A gate with no command, a tool not installed, or a run that measured nothing is PASSED OVER, never clean.
 
 ## Guard the Memory
 
@@ -143,22 +146,18 @@ Run the checks of the change's size (Size the Change). Gate commands come from t
 
 * One worker at a time.
 * Kill the survivors in code you changed; report the others.
-* Delete dead code only when nothing inside or outside the project can reach it.
 
 ## File Size
 
-* `python3 <skill>/tools/loc.py [paths]` counts the lines of code: no blank lines, no header comment (license, banner, shebang), no test code.
-* Run the project's formatter first; never change the formatter rules to meet the limits.
+* `python3 <skill>/tools/loc.py [--changed | PATH ...]` counts the lines of code: no blank lines, no header comment (license, banner, shebang), no test code.
+* Format the files you changed first; never change the formatter rules to meet the limits.
 * Above 500 lines, split the file into modules.
 * Aim for 300 lines or fewer. At 300 lines, ask whether the file holds more than one module.
-
-## Report What Did Not Run
-
-* A tool that is not installed, failed to start or measured nothing is reported as PASSED OVER, never as a clean result.
+* A file that was already above 500 lines: do not grow it; put the new code in a new module, or report why not.
 
 ## Review
 
-* Small change: review your own diff against the list below. Normal: once per unit of work, before saying done, a read-only agent reviews the whole diff.
+* Normal change touching three or more source files or adding a module: once per unit of work, before saying done, a read-only agent reviews the whole diff. Otherwise review your own diff against the same list.
 * Its brief: the diff; walk the `MAP.md` tree and search the code with grep; answer each with path:line:
   * a second implementation of a job another one does, code copied from an existing one, an existing one bypassed under another name;
   * a weakened or deleted test, an edit outside the task, an error path dropped;
@@ -181,15 +180,10 @@ Run the checks of the change's size (Size the Change). Gate commands come from t
 * Remove only the worktrees and branches you created, after their work is committed.
 * Uncommitted work waits for a decision.
 
-## Report
-
-* Say what changed, why, how it was proved, what was PASSED OVER, and the problems found outside the task.
-
 # Done Means
 
 * A behavior change: its test failed first and passes now. A refactor: the tests that pinned it pass before and after. No honest test: the report says so.
 * The checks of the change's size passed, or are reported as PASSED OVER.
 * No job is done in two places; the copies replaced are gone and counted.
-* The `MAP.md` files of the touched folders are true, and `check_maps.py` passes.
-* No source file is above 500 lines by `loc.py`.
-* The report is given.
+* The `MAP.md` files of the touched folders are true; `check_maps.py --changed` and `loc.py --changed` report nothing that was not there before.
+* The report says what changed, why, how it was proved, what was PASSED OVER, and the problems found outside the task.

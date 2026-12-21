@@ -8,13 +8,13 @@
 2. **Find** — Project Map (a `MAP.md` tree) and Find Before You Write.
 3. **Design** — data shape first, one decision in one place, smallest edit or a redesign, types and boundaries, idempotence, one writer.
 4. **Build** — Outcome-Oriented Execution, TDD, Test Behavior (Not Implementation), Fix Root Causes, Attack the Premise, and Build the Lever.
-5. **Check** — Guard the Memory, [Crapper](https://github.com/unclebob/crapper) (`CRAP < 10`), [Dryer](https://github.com/unclebob/dryer) (duplication `< 0.8`), [Mutator](https://github.com/unclebob/mutator), File Size, Report What Did Not Run, and Review.
-6. **Finish** — Commit and Push, Clean Up, and Report; Done Means closes the skill.
+5. **Check** — Guard the Memory, [Crapper](https://github.com/unclebob/crapper) (`CRAP < 10`), [Dryer](https://github.com/unclebob/dryer) (duplication `< 0.8`), [Mutator](https://github.com/unclebob/mutator), File Size, and Review.
+6. **Finish** — Commit and Push and Clean Up; Done Means closes the skill.
 
 The fork ships two scripts in `tools/`:
 
-- `check_maps.py` — checks the `MAP.md` tree: a root map, every map reachable, every source file and subfolder listed, every listed name exists, at most 40 lines of 120 characters. `.mapignore` at the project root excludes generated and vendored paths.
-- `loc.py` — counts lines of code for the File Size rule, without blank lines, the header comment (license, banner, shebang) or test code (test files, and Rust `#[cfg(test)]` items); exits 1 above 500.
+- `check_maps.py` — checks the `MAP.md` tree: a root map, every map reachable, every source file and subfolder listed, every listed name exists, an intro of at most 10 lines, one line per entry, at most 120 characters a line; more than 30 entries is a warning. Unmapped subfolders are allowed, so maps can grow folder by folder. `.mapignore` at the project root excludes generated and vendored paths. `--changed` or paths limit it to the touched folders. A project may copy it and run it as a test or a pre-commit hook.
+- `loc.py` — counts lines of code for the File Size rule, without blank lines, the header comment (license, banner, shebang) or test code (test files, `tests.rs`, and Rust `#[cfg(test)]` items); counts only files git does not ignore; `--changed` limits it to the touched files; exits 1 above 500.
 
 ## Companion Tool Repositories
 
