@@ -32,7 +32,8 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * No comments that narrate the change; no compatibility shims nobody asked for.
 * Never swallow an error: no empty `catch`, no `let _ =` or `.ok()` on a `Result` that can fail, no fallback default that hides the cause.
 * Library code returns an error for any failure a caller can meet; `expect` only on an invariant the code guarantees, and its message names the invariant.
-* Run heavy jobs (builds, test runs, mutator, headless browsers) one at a time.
+* Run heavy jobs (builds, test runs, mutation runs, headless browsers) one at a time.
+* Builds, tests and gates run the repo's own code (build scripts, test setup, package installs). In a repo you do not trust, ask before you run them.
 * Where a rule asks for a commit of its own and you may not commit, make it a separate step and name it in the report.
 
 # Size
@@ -40,11 +41,11 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * Small: one source file and its test, no new public item, no new source file (`MAP.md` does not count).
   Checks: the tests of the touched crate or package, the linter, the type check, the formatter on the changed files; `check_maps.py --changed`, and confirm each map line it prints still says what the file holds; review your own diff against the Review list. No subagents.
 * Normal: two source files, a new public item, or one new source file.
-  Checks: Small's, plus crapper and dryer on the code you changed and `loc.py --changed`.
+  Checks: Small's, plus the CRAP and duplication gates on the code you changed and `loc.py --changed`.
 * Large: three or more source files, or a new folder.
   Checks: Normal's, plus the review agent and the search agent.
 * When the change grows past its size, re-size it and run the larger size's checks.
-* When the user says the work is finished: the whole test suite; crapper, dryer and the mutator over the files this work changed.
+* When the user says the work is finished: the whole test suite; the CRAP, duplication and mutation gates over the files this work changed.
 
 # Find
 
@@ -122,22 +123,34 @@ Aim at a checkable end state; reach it in small units, each checked before the n
 # Check
 
 Run the checks of the change's size. Take each command from the project rules, then the CI config, then the build file (Cargo.toml, package.json scripts, Makefile). A gate with no command, a tool not installed, or a run that measured nothing is PASSED OVER, never clean.
-Crapper, dryer and mutator not installed: tell the user to install them (github.com/unclebob/crapper, dryer, mutator) and mark them PASSED OVER.
 
-## Crapper
+Gate tools: prefer the language's own; use unclebob's crapper, dryer and mutator (github.com/unclebob) where none covers the gate. A gate with no tool installed: tell the user what to install and mark it PASSED OVER.
 
+| Language | Coverage | Complexity | Duplication | Mutation |
+|---|---|---|---|---|
+| Rust | `cargo llvm-cov` | `clippy::cognitive_complexity` | `jscpd` | `cargo mutants` |
+| Python | `coverage` | `radon cc` | `jscpd` | `mutmut` |
+| JS/TS | `c8`, `vitest --coverage` | eslint `complexity` | `jscpd` | Stryker |
+| Go | `go test -cover` | `gocyclo` | `jscpd` | `go-mutesting` |
+| PHP | PHPUnit `--coverage-crap4j` (gives CRAP) | | `jscpd` | Infection, `pest --mutate` |
+| Dart | `crap4dart` (gives CRAP) | | `jscpd` | `mutation_test` |
+
+## CRAP
+
+* With no tool that gives CRAP, compute it per function from complexity `c` and coverage `p` (0..1): `c² × (1 − p)³ + c`. Cognitive complexity may stand in for cyclomatic; say which one in the report.
 * Reduce each function under CRAP 10 by splitting it, by testing it, or both.
 * A flat `match` that only maps one value to another may stay above CRAP 10; say so in the report.
 
-## Dryer
+## Duplication
 
-* Eliminate duplication that ranks 0.8 or above.
+* Eliminate duplication that ranks 0.8 or above (dryer), or that the clone detector reports (`jscpd` finds copied tokens, not similar structure: it reports less).
 * Each pair is either made one, or named as not a repeat with the reason (two `match` tables of different enums, two tests that share only their frame).
 
-## Mutator
+## Mutation
 
 * One worker at a time; only the changed functions when the tool allows; report the time it took.
 * Kill the survivors in code you changed; report the others.
+* A survivor that changes no behavior is an equivalent mutant: list it in the report with the reason. At most three passes per module, then report what is left.
 
 ## File Size
 
