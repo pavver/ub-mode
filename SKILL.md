@@ -117,7 +117,7 @@ Every time you are asked to make a change follow:
 
 ## Mutator
 
-* Use the mutator tool
+* Use the mutator tool with `--max-workers 1`.
 * Cover the uncovered.
 * Kill the survivors.
 * Delete dead code.
@@ -134,6 +134,11 @@ Every time you are asked to make a change follow:
 
 * Keep a log of every action you take and the reason you took it.
 * Report that log upon completion.
+
+## Guard the Memory
+
+* Run heavy jobs (mutator, test runs, builds, headless browsers) one at a time, in a single process.
+* `/tmp` and the scratchpad live in RAM: keep large data (repo clones, build trees, datasets, coverage) on disk, and use `/tmp` only for small data that needs to be fast.
 
 ## Guard the Context Window
 
