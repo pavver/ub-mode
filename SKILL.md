@@ -10,32 +10,54 @@ description: >
 # ub-mode
 
 Every time you are asked to make a change follow:
+* Size the Change.
 * First Make it Work.
 * Then Make it Right.
 * Follow Practice
+
+## Size the Change
+
+* Small: one file, no new public item, no new file. Read the map, grep the job, run its own test, review your own diff against the Review list. No subagents, no gates.
+* Normal: everything below, with the gates on the touched files only.
+* Work closes (a feature is done, or the user asks): the whole suite and the gates over the project.
+
+## Hold the Line
+
+* Project rules (CLAUDE.md) win over this skill.
+* A requirement with two readings: ask.
+* Never weaken, skip or delete a failing test to get green; never edit the expected value to match the output.
+* Touch only what the task needs. A problem you find elsewhere is reported to the user, not fixed.
+* Read the signature of an API before you call it; do not guess.
+* A TODO, a stub or `unimplemented!` does not count as done.
+* Follow the repo's existing style, error handling and dependencies.
+* Add no dependency without the user's agreement.
 
 # First Make it Work
 
 ## Laziness Protocol
 
 * One decision lives in one place.
-* Ship the smallest edit that solves the problem.
+* Ship the smallest edit that solves the problem when the requirement fits the design; redesign when it does not.
 
 ## Project Map
 
-* The map is a tree of `MAP.md` files, one in every meaningful folder of the project. It lives in the project, never in this skill.
+* The map is a tree of `MAP.md` files in the project. It lives in the project, never in this skill.
+* A folder needs a map when it holds source files or source subfolders. Generated, vendored, build output and fixture folders get no map.
 * Each `MAP.md` describes its own folder only, in general words:
   * the first line: what this folder is for;
   * what it owns, and what it does not;
-  * each subfolder: one line on what it is for, and a link to its `MAP.md`;
+  * each subfolder: one line on what it is for, and a link to its `MAP.md`, or `(no map yet)`;
   * each source file: one line on the module it holds.
+* The root `MAP.md` also holds the glossary of domain terms.
 * Do not list the insides of a file: the File Size limit keeps a file small enough to read.
-* Generated, vendored, build output and fixture folders get no map.
 * Keep each `MAP.md` short. When it does not fit on one screen, the folder needs more structure: split it.
 * Navigate the tree: read the root map, go down only into the folder whose line holds the job, open code only when the map has led you to the file.
 * No root map yet: create it before the first change. Create a deeper map when you first work in that folder.
+* In a repo you do not own, ask before adding maps.
 * Update the map of the folder you changed in the same commit: a file added, removed, renamed, or holding another module now. Update the parent map only when the folder's purpose changed, or the folder was added, removed or renamed.
-* Build a check (see Build the Lever): every meaningful folder has a `MAP.md`, every source file and subfolder is listed in its folder's map, every listed one exists. Run it before every commit.
+* When a change moves a job between files, update both lines.
+* When a map line led you wrong, fix that line in the same change.
+* Build a check: a mapped folder lists every source file and subfolder; every listed path exists. Run it before every commit.
 
 ## Find Before You Write
 
@@ -51,7 +73,6 @@ Every time you are asked to make a change follow:
 
 * Get the data shape right before you write the logic.
 * Do first whatever helps every later phase.
-* If a concurrent writer would matter, do not share state.
 
 ## TDD
 
@@ -59,6 +80,7 @@ Every time you are asked to make a change follow:
 * See it fail for the reason you expect.
 * Make the smallest change that makes it pass.
 * If an honest test is impractical, do not write a bad one.
+* Refactor only under green tests that pin the behavior, and prove the behavior did not change.
 
 ## Redesign From First Principles
 
@@ -67,9 +89,8 @@ Every time you are asked to make a change follow:
 
 ## Attack the Premise
 
-* When two fixes that share one premise fail the same gate, write that premise in one sentence and count which actors hold the imbalance.
-* Remove the assignment.
-* Do not start another fix until you have done that.
+* Two fixes on one premise failed the same gate: write the premise in one sentence, find what makes it false, and change the design there.
+* No third fix on that premise.
 
 ## Subtract Before You Add
 
@@ -77,33 +98,22 @@ Every time you are asked to make a change follow:
 
 ## Outcome-Oriented Execution
 
-* Aim at the end state you can check.
+* Aim at a checkable end state; reach it in small units, each checked before the next.
 * A break in the middle is allowed when you planned it and can undo it.
 
 ## Build the Lever
 
-* If the work is not obvious at a glance, build the tool that does it.
-* Do one unit by hand, then make the tool match that unit.
+* When the same edit repeats over five or more places, do one by hand, then script the rest to match it.
 
 ## Architecture
 
-### Model the Domain
+### Types and Boundaries
 
-* Put the domain in a structure that makes the illegal states impossible.
-* Maintain a glossary of domain terms.
-* If the code is already clear and local, leave it.
-
-### Boundary Discipline
-
-* Check the data where it enters.
-* Inside, trust it.
+* Shape the domain so illegal states cannot be written.
+* Parse outside data once, where it enters; inside, trust it.
 * Keep the business logic in a pure function.
-
-### Type System Discipline
-
-* Make the illegal value impossible to write.
-* Parse outside data once, where it comes in.
 * Do not silence the compiler.
+* If the code is already clear and local, leave it.
 
 ### Make Operations Idempotent
 
@@ -123,11 +133,6 @@ Every time you are asked to make a change follow:
 * A guard that only hides the crash is not a fix.
 * A timing test red under load: run it alone. Green alone is the load; red alone is a fault.
 
-## Sequence work into verifiable units
-
-* Finish one small unit and check it.
-* Then start the next.
-
 ## Test Behavior, Not Implementation
 
 * The test calls the code the way its user does and checks the result that user would see.
@@ -135,18 +140,18 @@ Every time you are asked to make a change follow:
 
 ## Crapper
 
-* Use the crapper tool
-* Reduce each function under  CRAP 10 by splitting it, by testing it, or both.
-* Consider whether case statements are worth reducing.
+* Run the crapper tool on the touched files.
+* Reduce each function under CRAP 10 by splitting it, by testing it, or both.
+* A flat `match` that only maps one value to another may stay above CRAP 10; say so in the report.
 
 ## Dryer
 
-* Use the dryer tool to eliminate duplication that rank 0.8 or above.
+* Run the dryer tool on the touched files; eliminate duplication that ranks 0.8 or above.
 * Each pair is either made one, or named as not a repeat with the reason (two `match` tables of different enums, two tests that share only their frame).
 
-## Review Before Commit
+## Review Before Done
 
-* Before every commit, and once more before saying done, a read-only agent reviews the diff.
+* Once per unit of work, before saying done, a read-only agent reviews the whole diff. A small change: review your own diff against the same list.
 * Its brief: the diff; walk the `MAP.md` tree and search the code with grep; answer each with path:line: a second implementation of a job another one does, code copied from an existing one, an existing one bypassed under another name, a breach of the project rules; or "nothing" with what was searched.
 * Mend every finding before the commit.
 
@@ -156,16 +161,9 @@ Every time you are asked to make a change follow:
 
 ## Mutator
 
-* Use the mutator tool with `--max-workers 1`.
-* Cover the uncovered.
-* Kill the survivors.
-* Delete dead code.
-
-## Refactoring
-
-* Pin what the code does.
-* Change the structure.
-* Prove the behavior did not change.
+* Run the mutator tool on the touched files, one worker at a time.
+* Kill the survivors in code you changed; report the others.
+* Delete dead code only when nothing inside or outside the project can reach it.
 
 ## File Size
 
@@ -178,17 +176,15 @@ Every time you are asked to make a change follow:
 
 # Practice
 
-## Keep a Log
+## Report
 
-* Keep a log of every action you take and the reason you took it.
-* Report that log upon completion.
+* At the end, report what changed, why, how it was proved, what was PASSED OVER, and the problems found outside the task.
 
 ## Guard the Memory
 
 * Run heavy jobs (mutator, test runs, builds, headless browsers) one at a time, in a single process.
-* Put a hard cap on a heavy job: `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 <command>`.
-* A change runs its own test (red before, green after), one to three neighbours by exact name, the linter and the type check. The whole suite runs only when a piece of work closes or when asked.
-* `/tmp` and the scratchpad live in RAM: keep large data (repo clones, build trees, datasets, coverage) on disk, and use `/tmp` only for small data that needs to be fast.
+* Cap a heavy job's memory with what the platform offers.
+* A change runs its own test (red before, green after), one to three neighbours by exact name, the linter and the type check. The whole suite runs only when work closes or when asked.
 
 ## Guard the Context Window
 
@@ -206,4 +202,4 @@ Every time you are asked to make a change follow:
 * Each commit says why, what changed, and how you proved it.
 * When one implementation replaces copies, remove the copies in the same commit and give the count (`git grep -c` before and after).
 * The `MAP.md` files of the touched folders are current in every commit, and the map check passes.
-* Push to the main line at the end.
+* Push only when the user asks; never to the main line without their say.
