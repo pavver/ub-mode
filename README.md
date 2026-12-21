@@ -4,12 +4,17 @@
 
 `ub-mode` is an agent skill that enforces disciplined software engineering principles when writing or changing code. It is loosely based on portions of [@poteto](https://github.com/poteto)'s rules (`poteto-mode` / `pstack`), reduced and paired with deterministic quality-gate tools:
 
-1. **Size** — Size the Change (small, normal, work closes) and Hold the Line.
-2. **Find** — Laziness Protocol, Project Map (a `MAP.md` tree), and Find Before You Write.
-3. **Design** — Foundational Thinking, Subtract Before You Add, Redesign From First Principles, Types and Boundaries, Make Operations Idempotent, and Separate Before Serializing Shared State.
+1. **Size** — Size the Change (small, normal, work closes, each with its checks) and Hold the Line.
+2. **Find** — Project Map (a `MAP.md` tree) and Find Before You Write.
+3. **Design** — data shape first, one decision in one place, smallest edit or a redesign, types and boundaries, idempotence, one writer.
 4. **Build** — Outcome-Oriented Execution, TDD, Test Behavior (Not Implementation), Fix Root Causes, Attack the Premise, and Build the Lever.
-5. **Check** — Guard the Memory, [Crapper](https://github.com/unclebob/crapper) (`CRAP < 10`), [Dryer](https://github.com/unclebob/dryer) (duplication `< 0.8`), [Mutator](https://github.com/unclebob/mutator), File Size, Report What Did Not Run, and Review Before Done.
-6. **Finish** — Commit and Push, Worktree Cleanup, and Report; Done Means closes the skill.
+5. **Check** — Guard the Memory, [Crapper](https://github.com/unclebob/crapper) (`CRAP < 10`), [Dryer](https://github.com/unclebob/dryer) (duplication `< 0.8`), [Mutator](https://github.com/unclebob/mutator), File Size, Report What Did Not Run, and Review.
+6. **Finish** — Commit and Push, Clean Up, and Report; Done Means closes the skill.
+
+The fork ships two scripts in `tools/`:
+
+- `check_maps.py` — checks the `MAP.md` tree: a root map, every map reachable, every source file and subfolder listed, every listed name exists, at most 40 lines of 120 characters. `.mapignore` at the project root excludes generated and vendored paths.
+- `loc.py` — counts lines of code for the File Size rule, without blank lines, the header comment (license, banner, shebang) or test code (test files, and Rust `#[cfg(test)]` items); exits 1 above 500.
 
 ## Companion Tool Repositories
 
