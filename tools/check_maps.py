@@ -6,19 +6,25 @@ Rules:
   * a MAP.md is reachable: its parent folder has a MAP.md too;
   * a MAP.md lists every source file and every source subfolder of its folder;
   * every name a MAP.md lists exists in its folder;
-  * a MAP.md has at most --max-lines lines, each at most --max-width characters.
+  * a MAP.md has at most --max-intro lines besides its entries, and every line is
+    at most --max-width characters; each entry is one line;
+  * more than --warn-entries entries is a warning, not a finding.
 
-A listed name is the first backticked token of a list item:
+An entry is a list item that starts with a backticked name, a dash and a description:
   - `parser.rs` - reads the input into tokens
   - `net/` - talks to the server
+Any other line, a list item in prose included, is intro.
 
 Source files are the files git tracks with a source extension, minus the
 glob patterns of a `.mapignore` file at the root (one per line, # comments).
-Usage: check_maps.py [--root DIR] [--max-lines N] [--max-width N] [--ext .rs,.py]
-Exits 1 on any finding.
+Usage: check_maps.py [--changed] [--max-intro N] [--max-width N] [--ext .rs,.py] [PATH ...]
+  PATH or --changed: check only the maps of the folders that hold those paths
+  (--changed: the files git sees as changed against HEAD, untracked ones included).
+Exits 1 on any finding, 2 outside a git repository.
 """
 import argparse
 import fnmatch
+import os
 import re
 import subprocess
 import sys
@@ -29,15 +35,24 @@ DEFAULT_EXT = (
     ".swift .rb .php .lua .sh .bash .zsh .clj .cljs .cljc .ex .exs .erl .hs .ml .mli .fs "
     ".dart .vue .svelte .sql .zig .nim .r .jl .pl"
 ).split()
-ENTRY = re.compile(r"^\s*[-*+]\s+`([^`]+)`")
+ENTRY = re.compile(r"^\s*[-*+]\s+`([^`]+)`\s+[-\u2013\u2014]\s+\S")
+
+
+def git_lines(root, *args):
+    out = subprocess.run(["git", "-C", root, *args, "-z"], check=True,
+                         capture_output=True, text=True).stdout
+    return [p for p in out.split("\0") if p]
 
 
 def tracked_files(root):
-    out = subprocess.run(
-        ["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        check=True, capture_output=True, text=True,
-    ).stdout
-    return [p for p in out.split("\0") if p]
+    """The files git knows, untracked ones included, that exist on disk."""
+    files = git_lines(root, "ls-files", "--cached", "--others", "--exclude-standard")
+    return [p for p in files if os.path.exists(os.path.join(root, p))]
+
+
+def changed_files(root):
+    return git_lines(root, "diff", "--name-only", "HEAD") + git_lines(
+        root, "ls-files", "--others", "--exclude-standard")
 
 
 def read_ignore(root):
@@ -74,21 +89,28 @@ def source_tree(files, exts, patterns):
     return children
 
 
-def listed_names(text):
-    return {m.group(1).strip().removeprefix("./") for line in text.splitlines()
-            if (m := ENTRY.match(line))}
+def folder_of(path):
+    parent = str(PurePosixPath(path).parent)
+    return "" if parent == "." else parent
+
+
+def entries(lines):
+    return [m.group(1).strip().removeprefix("./") for line in lines if (m := ENTRY.match(line))]
 
 
 def check_map(root, folder, text, children, exists, args):
     where = f"{folder}/MAP.md" if folder else "MAP.md"
     lines = text.splitlines()
     found = []
-    if len(lines) > args.max_lines:
-        found.append(f"{where}: {len(lines)} lines, limit {args.max_lines}")
+    names = entries(lines)
+    intro = sum(1 for l in lines if l.strip() and not ENTRY.match(l))
+    if intro > args.max_intro:
+        found.append(f"{where}: {intro} lines besides the entries, limit {args.max_intro}")
+    if len(names) > args.warn_entries:
+        print(f"warn: {where}: {len(names)} entries; consider splitting the folder", file=sys.stderr)
     for n, line in enumerate(lines, 1):
         if len(line) > args.max_width:
             found.append(f"{where}:{n}: {len(line)} characters, limit {args.max_width}")
-    names = listed_names(text)
     norm = {n.rstrip("/") for n in names}
     for child in sorted(children.get(folder, ())):
         if child.rstrip("/") not in norm:
@@ -98,8 +120,7 @@ def check_map(root, folder, text, children, exists, args):
         if not exists(target):
             found.append(f"{where}: lists `{name}`, which does not exist")
     if folder:
-        parent = str(PurePosixPath(folder).parent)
-        parent = "" if parent == "." else parent
+        parent = folder_of(folder)
         if not exists(f"{parent}/MAP.md" if parent else "MAP.md"):
             found.append(f"{where}: unreachable, its parent folder has no MAP.md")
     return found
@@ -107,13 +128,18 @@ def check_map(root, folder, text, children, exists, args):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", default=".")
-    ap.add_argument("--max-lines", type=int, default=40)
+    ap.add_argument("paths", nargs="*")
+    ap.add_argument("--changed", action="store_true")
+    ap.add_argument("--max-intro", type=int, default=10)
     ap.add_argument("--max-width", type=int, default=120)
+    ap.add_argument("--warn-entries", type=int, default=30)
     ap.add_argument("--ext", help="comma-separated source extensions")
     args = ap.parse_args(argv)
-    root = subprocess.run(["git", "-C", args.root, "rev-parse", "--show-toplevel"],
-                          check=True, capture_output=True, text=True).stdout.strip()
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode:
+        print("check_maps: not inside a git repository", file=sys.stderr)
+        return 2
+    root = top.stdout.strip()
     exts = set(args.ext.split(",")) if args.ext else set(DEFAULT_EXT)
     files = tracked_files(root)
     patterns = read_ignore(root)
@@ -130,11 +156,18 @@ def main(argv=None):
 
     maps = sorted(p for p in files if PurePosixPath(p).name == "MAP.md")
     found = []
+    if args.paths or args.changed:
+        picked = changed_files(root) if args.changed else [
+            os.path.relpath(os.path.abspath(p), root) for p in args.paths]
+        scope = {p.rstrip("/") if os.path.isdir(os.path.join(root, p)) else folder_of(p)
+                 for p in picked}
+        scope = {"" if d == "." else d for d in scope}
+        scope |= {folder_of(d) for d in scope if d}  # a new or removed folder is listed one up
+        maps = [m for m in maps if folder_of(m) in scope]
     if "MAP.md" not in tracked:
         found.append("MAP.md: the root folder has no map")
     for m in maps:
-        folder = str(PurePosixPath(m).parent)
-        folder = "" if folder == "." else folder
+        folder = folder_of(m)
         with open(f"{root}/{m}", encoding="utf-8") as f:
             found += check_map(root, folder, f.read(), children, exists, args)
     unmapped = sorted(f for f in children if f and f"{f}/MAP.md" not in tracked)
