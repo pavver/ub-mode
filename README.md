@@ -15,7 +15,7 @@
 The fork ships two scripts in `tools/`:
 
 - `check_maps.py` — checks the `MAP.md` tree: a root map, every map reachable, pass-through folders (one subfolder, no source) listed as the folder or the chain, misformatted entries named, every source file and subfolder listed, every listed name exists, an intro of at most 10 lines, one line per entry, at most 120 characters a line; more than 30 entries is a warning. Unmapped subfolders are allowed, so maps can grow folder by folder. `.mapignore` at the project root excludes generated and vendored paths. `--changed` or paths limit it to the touched folders, require a map in every folder down to changed source, and print the map line of each changed file to confirm. A project may copy it and run it as a test or a pre-commit hook.
-- `claude_hook.py` — a Claude Code PreToolUse hook that runs `check_maps.py --changed` before each `git commit` (see Installation).
+- `commit_hook.py` — a PreToolUse hook for Claude Code, Codex and Antigravity that runs `check_maps.py --changed` before each `git commit` in a repository with a root `MAP.md` (see Installation).
 - `loc.py` — counts lines of code for the File Size rule, without blank lines, the header comment (license, banner, shebang) or test code (test files, `tests.rs`, and Rust `#[cfg(test)]`, `#[cfg(all(test, ...))]`, `#[cfg(any(test, ...))]` items and `#![cfg(test)]` files); counts only files git does not ignore; `--changed` limits it to the touched files and compares each with HEAD across renames, flagging only files that crossed the limit or grew above it; exits 1 above 500.
 
 ## Companion Tool Repositories
@@ -33,24 +33,35 @@ Clone this repository into your agent's skills directory as `ub-mode`, so `SKILL
 
 ```sh
 git clone https://github.com/pavver/ub-mode ~/.claude/skills/ub-mode   # Claude Code
-git clone https://github.com/pavver/ub-mode ~/.agents/skills/ub-mode   # Codex, OpenCode, Antigravity and other agents that read ~/.agents/skills
+git clone https://github.com/pavver/ub-mode ~/.agents/skills/ub-mode   # Codex, OpenCode and other agents that read ~/.agents/skills
+git clone https://github.com/pavver/ub-mode ~/.gemini/config/skills/ub-mode   # Antigravity (agy)
 ```
 
 Then invoke `/ub-mode`, or let the agent load it before a code change.
 
-### Enforce the map check with a hook (Claude Code)
+### Enforce the map check with a hook
 
-`tools/claude_hook.py` runs `check_maps.py --changed` before every `git commit` the agent runs and blocks the commit on a finding. Add it to the project's `.claude/settings.json`, only in projects that keep maps:
+`tools/commit_hook.py` is a PreToolUse hook for Claude Code, Codex and Antigravity (`agy`). Before a `git commit` the agent runs, it runs `check_maps.py --changed` and blocks the commit on a finding. A repository without a root `MAP.md` is not checked, so the hook can be installed for every project.
+
+Claude Code, in `~/.claude/settings.json` or a project's `.claude/settings.json`:
 
 ```json
-{
-  "hooks": {
-    "PreToolUse": [
-      { "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "python3 -I ~/.claude/skills/ub-mode/tools/claude_hook.py" }] }
-    ]
-  }
-}
+{ "hooks": { "PreToolUse": [ { "matcher": "Bash",
+  "hooks": [ { "type": "command", "command": "python3 -I ~/.claude/skills/ub-mode/tools/commit_hook.py" } ] } ] } }
 ```
 
-A plain git hook does the same for every committer: `python3 -I ~/.claude/skills/ub-mode/tools/check_maps.py --changed` in `.git/hooks/pre-commit`.
+Codex, in `~/.codex/hooks.json`; then open `codex`, type `/hooks` and trust it:
+
+```json
+{ "hooks": { "PreToolUse": [ {
+  "hooks": [ { "type": "command", "command": "python3 -I /path/to/ub-mode/tools/commit_hook.py", "timeout": 30 } ] } ] } }
+```
+
+Antigravity, in `~/.gemini/config/hooks.json`, with the skill linked at `~/.gemini/config/skills/ub-mode`:
+
+```json
+{ "ub-mode": { "PreToolUse": [ { "matcher": "*",
+  "hooks": [ { "type": "command", "command": "python3 -I /path/to/ub-mode/tools/commit_hook.py", "timeout": 30 } ] } ] } }
+```
+
+A plain git hook does the same for every committer: `python3 -I /path/to/ub-mode/tools/check_maps.py --changed` in `.git/hooks/pre-commit`.
