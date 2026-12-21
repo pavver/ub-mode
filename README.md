@@ -4,17 +4,18 @@
 
 `ub-mode` is an agent skill that enforces disciplined software engineering principles when writing or changing code. It is loosely based on portions of [@poteto](https://github.com/poteto)'s rules (`poteto-mode` / `pstack`), reduced and paired with deterministic quality-gate tools:
 
-1. **Size** — Size the Change (small, normal, large, each with its checks) and Hold the Line.
+- **Always** — rules that hold throughout: project rules first, never discard others' changes, never weaken tests, touch only the task, never swallow errors.
+1. **Size** — small, normal, large, each with its checks; re-size when the change grows.
 2. **Find** — Project Map (a `MAP.md` tree) and Find Before You Write.
-3. **Design** — data shape first, one decision in one place, smallest edit or a redesign, types and boundaries, idempotence, one writer.
-4. **Build** — Outcome-Oriented Execution, TDD, Test Behavior (Not Implementation), Fix Root Causes, Attack the Premise, and Build the Lever.
-5. **Check** — Guard the Memory, [Crapper](https://github.com/unclebob/crapper) (`CRAP < 10`), [Dryer](https://github.com/unclebob/dryer) (duplication `< 0.8`), [Mutator](https://github.com/unclebob/mutator), File Size, and Review.
+3. **Design** — data shape first, one decision in one place, smallest edit or a redesign, types and boundaries, rerunnable operations, one writer.
+4. **Build** — TDD (with a baseline run first), Test Behavior (Not Implementation), Fix Root Causes (with Attack the Premise), and Build the Lever.
+5. **Check** — [Crapper](https://github.com/unclebob/crapper) (`CRAP < 10`), [Dryer](https://github.com/unclebob/dryer) (duplication `< 0.8`), [Mutator](https://github.com/unclebob/mutator), File Size, and Review.
 6. **Finish** — Commit and Push and Clean Up; Done Means closes the skill.
 
 The fork ships two scripts in `tools/`:
 
-- `check_maps.py` — checks the `MAP.md` tree: a root map, every map reachable, every source file and subfolder listed, every listed name exists, an intro of at most 10 lines, one line per entry, at most 120 characters a line; more than 30 entries is a warning. Unmapped subfolders are allowed, so maps can grow folder by folder. `.mapignore` at the project root excludes generated and vendored paths. `--changed` or paths limit it to the touched folders and require a map in every folder down to changed source. A project may copy it and run it as a test or a pre-commit hook.
-- `loc.py` — counts lines of code for the File Size rule, without blank lines, the header comment (license, banner, shebang) or test code (test files, `tests.rs`, and Rust `#[cfg(test)]`, `#[cfg(all(test, ...))]` and `#[cfg(any(test, ...))]` items); counts only files git does not ignore; `--changed` limits it to the touched files and compares each with HEAD, flagging only files that crossed the limit or grew above it; exits 1 above 500.
+- `check_maps.py` — checks the `MAP.md` tree: a root map, every map reachable, pass-through folders (one subfolder, no source) listed as a chain, every source file and subfolder listed, every listed name exists, an intro of at most 10 lines, one line per entry, at most 120 characters a line; more than 30 entries is a warning. Unmapped subfolders are allowed, so maps can grow folder by folder. `.mapignore` at the project root excludes generated and vendored paths. `--changed` or paths limit it to the touched folders and require a map in every folder down to changed source. A project may copy it and run it as a test or a pre-commit hook.
+- `loc.py` — counts lines of code for the File Size rule, without blank lines, the header comment (license, banner, shebang) or test code (test files, `tests.rs`, and Rust `#[cfg(test)]`, `#[cfg(all(test, ...))]` and `#[cfg(any(test, ...))]` items); counts only files git does not ignore; `--changed` limits it to the touched files and compares each with HEAD across renames, flagging only files that crossed the limit or grew above it; exits 1 above 500.
 
 ## Companion Tool Repositories
 
