@@ -18,9 +18,8 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * Project rules (CLAUDE.md, AGENTS.md) win over this skill.
 * A requirement with two readings: ask.
 * Never discard changes you did not make: no `git checkout --`, `reset --hard`, `stash` or `clean` on them.
-* Never weaken, skip or delete a failing test to get green; never edit the expected value to match the output.
-* Touch only what the task needs. A problem you find elsewhere is reported to the user, not fixed.
-* Gates and redesign apply to code you wrote or changed. A breach that was already there in code you only touched: report it; fix it only if your change made it worse. A redesign that reaches past the task's files: propose it first.
+* Never weaken, skip or delete a failing test to get green; never edit the expected value to match the output. When the task changes that behavior, update the expected values and name each one in the report.
+* Touch only what the task needs; gates and redesign apply to code you wrote or changed. A problem outside it, or a breach already there: report it; fix it only if your change made it worse. A redesign past the task's files: propose it first.
 * Before you change a signature, find every caller.
 * Read the signature of an API before you call it; do not guess.
 * A TODO, a stub, `todo!` or `unimplemented!` does not count as done.
@@ -39,11 +38,11 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 # Size
 
 * Small: one source file and its test, no new public item, no new source file (`MAP.md` does not count).
-  Checks: the tests of the touched crate or package, the linter, the type check, the formatter on the changed files; `check_maps.py --changed`; re-read the map line of each changed file and of each file whose public items you changed; review your own diff against the Review list. No subagents.
-* Normal: two source files, or a new public item.
+  Checks: the tests of the touched crate or package, the linter, the type check, the formatter on the changed files; `check_maps.py --changed`, and confirm each map line it prints still says what the file holds; review your own diff against the Review list. No subagents.
+* Normal: two source files, a new public item, or one new source file.
   Checks: Small's, plus crapper and dryer on the code you changed and `loc.py --changed`.
-* Large: three or more source files, or a new module.
-  Checks: Normal's, plus the review agent.
+* Large: three or more source files, or a new folder.
+  Checks: Normal's, plus the review agent and the search agent.
 * When the change grows past its size, re-size it and run the larger size's checks.
 * When the user says the work is finished: the whole test suite; crapper, dryer and the mutator over the files this work changed.
 
@@ -51,8 +50,8 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 
 ## Project Map
 
-* The map is a tree of `MAP.md` files in the project. It lives in the project, never in this skill.
-* A folder needs a map when it holds source files or more than one source subfolder. A folder with one subfolder and no source needs no map; its parent lists the chain (`` - `main/java/com/acme/` - ... ``). Generated, vendored, build output, fixture and migration folders get no map; list them in `.mapignore` at the root.
+* The map is a tree of `MAP.md` files in the project. It lives in the project, never in this skill. When the user says a repo needs no map, skip the Project Map rules there.
+* A folder needs a map when it holds source files or more than one source subfolder. A folder with one subfolder and no source needs no map; its parent lists the folder (`foo/`) or the chain (`foo/src/`). Generated, vendored, build output, fixture and migration folders get no map; list them in `.mapignore` at the root.
 * Each `MAP.md` describes its own folder only, in general words:
   * the intro: the first line says what this folder is for; then what it owns, and what it does not; at most 10 lines;
   * one entry per subfolder: `` - `name/` - what it is for ``;
@@ -60,22 +59,21 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 * An entry is one line. No line is over 120 characters.
 * Do not list the insides of a file: the File Size limit keeps a file small enough to read.
 * More than 30 entries: report it and propose a split. Never move code to fit a map.
-* Navigate the tree: read the root map, go down only into the folder whose line holds the job, open code when the map has led you to the file.
-* When the task or an error names the file, go there; the map is for finding where a job lives.
+* When the task or an error names the file, go there. Otherwise read the root map and go down only by the line that holds the job; open code when the map has led you to the file.
 * No root map yet: create it as a separate step before the first change, of any size, then make the change.
 * Changing source in a folder with no map: create its map and every missing map above it, in the same step.
 * Describe a file from its name, its module doc and its public items; do not read its whole body to map it.
 * Update the map of each folder you changed, in the same change: a file added, removed, renamed, or holding another job (both lines when a job moves). The parent map only when the folder was added, removed, renamed or changed purpose.
 * When a map line led you wrong, fix that line in the same change.
-* `python3 <skill>/tools/check_maps.py [--changed | PATH ...]` checks the tree: a root map; every map reachable from the root; every source file and subfolder listed; every listed name exists; the limits above; with `--changed` or PATH, a map in every folder from the root down to the changed source.
+* `python3 <skill>/tools/check_maps.py [--changed | PATH ...]` checks the tree: a root map; every map reachable from the root; every source file and subfolder listed; every listed name exists; the limits above; with `--changed` or PATH, a map in every folder from the root down to the changed source, and it prints the map line of each changed file.
 
 ## Find Before You Write
 
-* Before you write a new function, type, constant or test helper, say its job in one sentence: what it takes, what it gives, what it is for.
+* Before you write a new function, type, constant or test helper, say its job in one sentence: what it takes, what it gives, what it is for. Put the sentences in the report.
 * Search by meaning, not by the name you would give it: walk the map tree down to the files whose line holds the job and read them, then grep the core expression of the job, because an inline copy shows up in no map.
 * Found and it fits: call it.
 * Found but it does not fit: extend that one; never write a second one beside it.
-* Not found, the job is generic (parsing, formatting, conversion, paths, time, retry, validation, collection helpers), and the change is Normal or Large: one read-only agent gets all such job sentences of the change, not your conclusion. It walks the map tree, reads the files the maps point to, greps the core expression, and answers path:line, or "nothing alike" with what it read.
+* Not found, the job is generic (parsing, formatting, conversion, paths, time, retry, validation, collection helpers), and the change is Large: one read-only agent gets all such job sentences of the change, not your conclusion. It walks the map tree, reads the files the maps point to, greps the core expression, and answers path:line, or "nothing alike" with what it read.
 * Otherwise your own search is enough.
 * Found in the wrong place: move it where every caller can reach it, in a commit of its own.
 * Test code follows the same rule.
@@ -84,13 +82,13 @@ The scripts named here live in `tools/` beside this file: `<skill>/tools/check_m
 
 * Get the data shape right before you write the logic.
 * One decision lives in one place.
-* When the requirement fits the design, ship the smallest edit that solves it. When it does not, do not bolt it on: build what you would have built if it had been there from the start, and deliver it in pieces (scope: Always).
+* When the requirement fits the design, ship the smallest edit that solves it. When it does not, do not bolt it on: build what you would have built if it had been there from the start, and deliver it in pieces; if it reaches past the task's files, propose it first.
 * In the types you add or change, make illegal states unwritable.
 * Parse outside data once, where it enters; inside, trust it.
 * Keep the business logic in a pure function.
 * An operation a user, a retry or a scheduler can run again survives a crash halfway: running it again ends in the same state.
 * If two actors do not need the same mutable thing, give each its own. If they do, allow one writer, and enforce that in the structure.
-* Delete dead code only when nothing inside or outside the project can reach it.
+* Delete code your change made dead; for a public item, ask.
 
 # Build
 
@@ -123,7 +121,8 @@ Aim at a checkable end state; reach it in small units, each checked before the n
 
 # Check
 
-Run the checks of the change's size. Gate commands come from the project rules; with no command there, do not guess one. A gate with no command, a tool not installed, or a run that measured nothing is PASSED OVER, never clean.
+Run the checks of the change's size. Take each command from the project rules, then the CI config, then the build file (Cargo.toml, package.json scripts, Makefile). A gate with no command, a tool not installed, or a run that measured nothing is PASSED OVER, never clean.
+Crapper, dryer and mutator not installed: tell the user to install them (github.com/unclebob/crapper, dryer, mutator) and mark them PASSED OVER.
 
 ## Crapper
 
@@ -137,26 +136,20 @@ Run the checks of the change's size. Gate commands come from the project rules; 
 
 ## Mutator
 
-* One worker at a time.
+* One worker at a time; only the changed functions when the tool allows; report the time it took.
 * Kill the survivors in code you changed; report the others.
 
 ## File Size
 
 * `python3 <skill>/tools/loc.py [--changed] [PATH ...]` counts the lines of code: no blank lines, no header comment (license, banner, shebang), no test code. With `--changed` it compares each file with HEAD, across renames, and flags only a file that crossed 500 or grew above it.
 * Format the files you changed first; never change the formatter rules to meet the limits.
-* Above 500 lines, split the file into modules.
+* Above 500 lines after your change: split the file into modules; if it was already above, do not grow it: put the new code in a new module, or report why not.
 * Aim for 300 lines or fewer. At 300 lines, if the file holds two jobs, split it; if not, leave it.
-* A file that was already above 500 lines: do not grow it; put the new code in a new module, or report why not.
 
 ## Review
 
-* Large: once per unit of work, before saying done, a read-only agent reviews the whole diff. Small and Normal: review your own diff against the same list.
-* Its brief: the diff; walk the `MAP.md` tree and search the code with grep; answer each with path:line:
-  * a second implementation of a job another one does, code copied from an existing one, an existing one bypassed under another name;
-  * a weakened or deleted test, an edit outside the task, an error path dropped;
-  * a touched file whose map line no longer says what it holds;
-  * a breach of the project rules;
-  * or "nothing", with what was searched.
+* Large: once, on the whole diff, before saying done, a read-only agent reviews it. Small and Normal: review your own diff against the same list.
+* Its brief: the diff; walk the `MAP.md` tree and search the code with grep; answer with path:line each breach of Always, of Find Before You Write (a second implementation, a copy, an existing one bypassed under another name), of Done Means and of the project rules; or "nothing", with what was searched.
 * Mend every finding in code you wrote or changed before the commit; report the rest.
 
 # Finish
@@ -179,4 +172,4 @@ Run the checks of the change's size. Gate commands come from the project rules; 
 * No job in the code you wrote is done in two places; the copies replaced are gone and counted.
 * The `MAP.md` files of the touched folders exist and are true; `check_maps.py --changed` reports no finding.
 * `loc.py --changed` reports no finding, or the report names each one with its reason.
-* The report says what changed, why, how it was proved, what was PASSED OVER, the failures that were there before, and the problems found outside the task.
+* The report says what changed, why, how it was proved, the job sentences, the expected values changed, what was PASSED OVER and what to install, the failures that were there before, and the problems found outside the task.
