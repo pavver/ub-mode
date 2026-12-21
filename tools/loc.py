@@ -9,9 +9,11 @@ Not counted:
     test_*.py, *_test.py, *_test.go, *.test.*, *.spec.*), and in Rust the item that
     follows #[cfg(test)], #[cfg(all(test, ...))] or #[cfg(any(test, ...))].
 Lines are counted as they are in the file: format the files you changed first.
+Known limit: braces are counted per line with string literals removed, so a multi-line
+string holding an unbalanced brace can end a #[cfg(test)] item early.
 
 Usage: loc.py [--warn 300] [--limit 500] [--all] [--changed] [PATH ...]
-  PATH: files or folders; default: the current folder. Only files git tracks or sees as
+  PATH: files or folders; default: the whole repository. Only files git tracks or sees as
   untracked and not ignored are counted.
   --changed: only the files changed against HEAD (every file when there is no commit yet),
   each compared with its HEAD version: a file is a finding only when it crossed --limit
@@ -31,10 +33,11 @@ LINE_COMMENT = {
     ".py": ("#",), ".sh": ("#",), ".bash": ("#",), ".zsh": ("#",), ".rb": ("#",),
     ".r": ("#",), ".jl": ("#",), ".pl": ("#",), ".ex": ("#",), ".exs": ("#",),
     ".lua": ("--",), ".sql": ("--",), ".hs": ("--",),
-    ".clj": (";",), ".cljs": (";",), ".cljc": (";",), ".erl": ("%",),
+    ".clj": (";",), ".cljs": (";",), ".cljc": (";",), ".erl": ("%",), ".nim": ("#",),
 }
+BLOCK = {".ml": ("(*", "*)"), ".mli": ("(*", "*)"), ".fs": ("(*", "*)")}
 C_LIKE = ".rs .js .jsx .ts .tsx .mjs .cjs .go .java .kt .kts .scala .c .h .cc .cpp .hpp .cs " \
-         ".swift .php .dart .vue .svelte .zig .fs .ml .mli .nim".split()
+         ".swift .php .dart .vue .svelte .zig .fs .ml .mli".split()
 SOURCE = set(C_LIKE) | set(LINE_COMMENT)
 TEST_FILE = re.compile(r"(^test_.*\.py$|_test\.(py|go)$|\.(test|spec)\.[^.]+$|^tests\.rs$)")
 TEST_DIRS = {"tests", "test", "__tests__", "spec"}
@@ -48,6 +51,8 @@ def is_test_file(path):
 def comment_markers(suffix):
     if suffix in LINE_COMMENT:
         return LINE_COMMENT[suffix], None
+    if suffix in BLOCK:
+        return ("//",), BLOCK[suffix]
     return ("//",), ("/*", "*/")
 
 
@@ -134,11 +139,20 @@ def has_head():
     return git("rev-parse", "--verify", "-q", "HEAD", check=False).returncode == 0
 
 
-def count_at_head(path):
-    """Lines of code of the HEAD version of a file; 0 when it is new."""
+def renamed_from():
+    """New path -> HEAD path of the files git sees as renamed, both relative to the current folder."""
+    top = git("rev-parse", "--show-toplevel").stdout.strip()
+    out = git("diff", "--name-status", "-M", "HEAD").stdout.splitlines()
+    rel = lambda p: os.path.relpath(os.path.join(top, p))
+    return {rel(parts[2]): rel(parts[1]) for parts in (l.split("\t") for l in out)
+            if parts[0].startswith("R") and len(parts) == 3}
+
+
+def count_at_head(path, renames):
+    """Lines of code of the HEAD version of a file, followed across a rename; 0 when it is new."""
     if not has_head():
         return 0
-    shown = git("show", f"HEAD:./{path}", check=False)
+    shown = git("show", f"HEAD:./{renames.get(path, path)}", check=False)
     return count_text(shown.stdout, PurePosixPath(path).suffix.lower()) if shown.returncode == 0 else 0
 
 
@@ -148,11 +162,11 @@ def is_source(path):
 
 
 def source_files(paths, changed):
-    listed = git_files("ls-files", "--cached", "--others", "--exclude-standard", "--", *paths)
+    listed = git_files("ls-files", "--cached", "--others", "--exclude-standard", "--", *(paths or [":/"]))
     if changed and has_head():
         top = git("rev-parse", "--show-toplevel").stdout.strip()
-        diff = {os.path.relpath(os.path.join(top, p)) for p in git_files("diff", "--name-only", "HEAD")}
-        new = set(git_files("ls-files", "--others", "--exclude-standard", "--", *paths))
+        diff = {os.path.relpath(os.path.join(top, p)) for p in git_files("diff", "--name-only", "--no-renames", "HEAD")}
+        new = set(git_files("ls-files", "--others", "--exclude-standard", "--", *(paths or [":/"])))
         listed = [f for f in listed if f in diff or f in new]
     return [f for f in listed if is_source(f)]
 
@@ -170,8 +184,9 @@ def main(argv=None):
         return 2
     rows = sorted(((count(f), f) for f in source_files(args.paths, args.changed)), reverse=True)
     findings = 0
+    renames = renamed_from() if args.changed and has_head() else {}
     for n, f in rows:
-        was = count_at_head(f) if args.changed else None
+        was = count_at_head(f, renames) if args.changed else None
         bad = n > args.limit and (was is None or was <= args.limit or n > was)
         findings += bad
         if args.all or n >= args.warn:

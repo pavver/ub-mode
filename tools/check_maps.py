@@ -3,7 +3,9 @@
 
 Rules:
   * the root folder has a MAP.md;
-  * a MAP.md is reachable: its parent folder has a MAP.md too;
+  * a MAP.md is reachable: the nearest folder above it that is not a pass-through has a MAP.md;
+  * a pass-through folder (no source files, exactly one subfolder) needs no map: its
+    parent lists the chain as one entry, e.g. `main/java/com/acme/`;
   * a MAP.md lists every source file and every source subfolder of its folder;
   * every name a MAP.md lists exists in its folder;
   * a MAP.md has at most --max-intro lines besides its entries, and every line is
@@ -57,11 +59,11 @@ def changed_files(root):
                           capture_output=True, text=True)
     if head.returncode:
         return git_lines(root, "ls-files", "--cached", "--others", "--exclude-standard")
-    return git_lines(root, "diff", "--name-only", "HEAD") + git_lines(
+    return git_lines(root, "diff", "--name-only", "--no-renames", "HEAD") + git_lines(
         root, "ls-files", "--others", "--exclude-standard")
 
 
-def missing_maps(touched, children, has_map):
+def missing_maps(touched, children, through, has_map):
     """Folders on the path to touched source folders that have no map yet."""
     need = set()
     for folder in touched:
@@ -70,7 +72,7 @@ def missing_maps(touched, children, has_map):
         while folder:
             need.add(folder)
             folder = folder_of(folder)
-    return sorted(f for f in need if not has_map(f))
+    return sorted(f for f in need if f not in through and not has_map(f))
 
 
 def read_ignore(root):
@@ -107,6 +109,35 @@ def source_tree(files, exts, patterns):
     return children
 
 
+def pass_through(children):
+    """Folders with no source files and exactly one source subfolder."""
+    return {f for f, kids in children.items()
+            if f and len(kids) == 1 and next(iter(kids)).endswith("/")}
+
+
+def collapse(children, through):
+    """Children as a map lists them: a chain of pass-through folders is one entry."""
+    shown = {}
+    for folder, kids in children.items():
+        out = set()
+        for child in kids:
+            if child.endswith("/"):
+                path = f"{folder}/{child[:-1]}" if folder else child[:-1]
+                while path in through:
+                    path = f"{path}/{next(iter(children[path]))[:-1]}"
+                child = (path[len(folder) + 1:] if folder else path) + "/"
+            out.add(child)
+        shown[folder] = out
+    return shown
+
+
+def map_parent(folder, through):
+    parent = folder_of(folder)
+    while parent in through:
+        parent = folder_of(parent)
+    return parent
+
+
 def folder_of(path):
     parent = str(PurePosixPath(path).parent)
     return "" if parent == "." else parent
@@ -116,7 +147,7 @@ def entries(lines):
     return [m.group(1).strip().removeprefix("./") for line in lines if (m := ENTRY.match(line))]
 
 
-def check_map(root, folder, text, children, exists, args):
+def check_map(folder, text, children, through, exists, args):
     where = f"{folder}/MAP.md" if folder else "MAP.md"
     lines = text.splitlines()
     found = []
@@ -138,9 +169,9 @@ def check_map(root, folder, text, children, exists, args):
         if not exists(target):
             found.append(f"{where}: lists `{name}`, which does not exist")
     if folder:
-        parent = folder_of(folder)
+        parent = map_parent(folder, through)
         if not exists(f"{parent}/MAP.md" if parent else "MAP.md"):
-            found.append(f"{where}: unreachable, its parent folder has no MAP.md")
+            found.append(f"{where}: unreachable, {parent or 'the root'}/ has no MAP.md")
     return found
 
 
@@ -162,6 +193,8 @@ def main(argv=None):
     files = tracked_files(root)
     patterns = read_ignore(root)
     children = source_tree(files, exts, patterns)
+    through = pass_through(children)
+    shown = collapse(children, through)
     tracked = set(files)
     folders = {str(PurePosixPath(p).parent) for p in files}
     for f in list(folders):
@@ -184,15 +217,15 @@ def main(argv=None):
         maps = [m for m in maps if folder_of(m) in scope]
         touched = {folder_of(p) for p in picked
                    if PurePosixPath(p).suffix.lower() in exts and not ignored(p, patterns)}
-        for folder in missing_maps(touched, children, lambda f: f"{f}/MAP.md" in tracked):
+        for folder in missing_maps(touched, children, through, lambda f: f"{f}/MAP.md" in tracked):
             found.append(f"{folder}/: holds or leads to changed source but has no MAP.md")
     if "MAP.md" not in tracked:
         found.append("MAP.md: the root folder has no map")
     for m in maps:
         folder = folder_of(m)
         with open(f"{root}/{m}", encoding="utf-8") as f:
-            found += check_map(root, folder, f.read(), children, exists, args)
-    unmapped = sorted(f for f in children if f and f"{f}/MAP.md" not in tracked)
+            found += check_map(folder, f.read(), shown, through, exists, args)
+    unmapped = sorted(f for f in children if f and f not in through and f"{f}/MAP.md" not in tracked)
     for line in found:
         print(line)
     print(f"{len(maps)} maps checked, {len(unmapped)} source folders without a map yet, "
