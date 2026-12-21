@@ -4,7 +4,7 @@
 
 `ub-mode` is an agent skill that enforces disciplined software engineering principles when writing or changing code. It is loosely based on portions of [@poteto](https://github.com/poteto)'s rules (`poteto-mode` / `pstack`), reduced and paired with deterministic quality-gate tools:
 
-1. **Size** — Size the Change (small, normal, work closes, each with its checks) and Hold the Line.
+1. **Size** — Size the Change (small, normal, large, each with its checks) and Hold the Line.
 2. **Find** — Project Map (a `MAP.md` tree) and Find Before You Write.
 3. **Design** — data shape first, one decision in one place, smallest edit or a redesign, types and boundaries, idempotence, one writer.
 4. **Build** — Outcome-Oriented Execution, TDD, Test Behavior (Not Implementation), Fix Root Causes, Attack the Premise, and Build the Lever.
@@ -13,8 +13,8 @@
 
 The fork ships two scripts in `tools/`:
 
-- `check_maps.py` — checks the `MAP.md` tree: a root map, every map reachable, every source file and subfolder listed, every listed name exists, an intro of at most 10 lines, one line per entry, at most 120 characters a line; more than 30 entries is a warning. Unmapped subfolders are allowed, so maps can grow folder by folder. `.mapignore` at the project root excludes generated and vendored paths. `--changed` or paths limit it to the touched folders. A project may copy it and run it as a test or a pre-commit hook.
-- `loc.py` — counts lines of code for the File Size rule, without blank lines, the header comment (license, banner, shebang) or test code (test files, `tests.rs`, and Rust `#[cfg(test)]` items); counts only files git does not ignore; `--changed` limits it to the touched files; exits 1 above 500.
+- `check_maps.py` — checks the `MAP.md` tree: a root map, every map reachable, every source file and subfolder listed, every listed name exists, an intro of at most 10 lines, one line per entry, at most 120 characters a line; more than 30 entries is a warning. Unmapped subfolders are allowed, so maps can grow folder by folder. `.mapignore` at the project root excludes generated and vendored paths. `--changed` or paths limit it to the touched folders and require a map in every folder down to changed source. A project may copy it and run it as a test or a pre-commit hook.
+- `loc.py` — counts lines of code for the File Size rule, without blank lines, the header comment (license, banner, shebang) or test code (test files, `tests.rs`, and Rust `#[cfg(test)]`, `#[cfg(all(test, ...))]` and `#[cfg(any(test, ...))]` items); counts only files git does not ignore; `--changed` limits it to the touched files and compares each with HEAD, flagging only files that crossed the limit or grew above it; exits 1 above 500.
 
 ## Companion Tool Repositories
 
