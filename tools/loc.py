@@ -66,6 +66,8 @@ def strip_header(lines, suffix):
             in_block = block[1] not in s
             if not in_block and s.split(block[1], 1)[1].strip():
                 return i
+        elif s.startswith(("///", "/**")) and suffix not in LINE_COMMENT:
+            return i  # the doc of the first item is code, not header
         elif not s or (i == 0 and s.startswith("#!") and not s.startswith("#![")) \
                 or s.startswith(line_marks):
             pass
@@ -74,8 +76,8 @@ def strip_header(lines, suffix):
             if block[1] in rest and rest.split(block[1], 1)[1].strip():
                 return i  # code follows the comment on the same line
             in_block = block[1] not in rest
-        elif suffix == ".py" and s[:3] in ('"""', "'''"):
-            q = s[:3]
+        elif suffix == ".py" and (m := PY_DOC.match(s)):
+            q = m.group(1)
             if s.count(q) < 2:
                 i += 1
                 while i < len(lines) and q not in lines[i]:
@@ -86,8 +88,12 @@ def strip_header(lines, suffix):
     return i
 
 
+PY_DOC = re.compile(r"[rRbBuUfF]{0,2}(\"\"\"|''')")
+
+
 def code_only(line):
-    """The line without string literals and a trailing // comment, for brace counting."""
+    """The line without string literals and comments, for brace counting."""
+    line = re.sub(r"/\*.*?\*/", "", line)
     line = re.sub(r'"(\\.|[^"\\])*"', '""', line)
     line = re.sub(r"'(\\.|[^'\\])'", "''", line)
     return line.split("//", 1)[0]
@@ -118,6 +124,8 @@ def rust_test_lines(lines, start):
 def count_text(text, suffix):
     lines = text.splitlines()
     start = strip_header(lines, suffix)
+    if suffix == ".rs" and start < len(lines) and re.match(r"\s*#!\[cfg\(test\)\]", lines[start]):
+        return 0  # the whole file is test code
     skip = rust_test_lines(lines, start) if suffix == ".rs" else set()
     return sum(1 for i in range(start, len(lines)) if lines[i].strip() and i not in skip)
 
