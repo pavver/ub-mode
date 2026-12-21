@@ -2,18 +2,16 @@
 name: ub-mode
 description: >
   Follow the reduced principles when writing or changing code. Every change
-  follows First Make it Work, then Then Make it Right, then Follow Practice.
+  goes Size, Find, Design, Build, Check, Finish, and ends at Done Means.
   Load before writing or changing any function, type, constant or test helper,
   and when the user runs /ub-mode or asks for the reduced principles.
 ---
 
 # ub-mode
 
-Every time you are asked to make a change follow:
-* Size the Change.
-* First Make it Work.
-* Then Make it Right.
-* Follow Practice
+Every change goes through these phases in order: Size, Find, Design, Build, Check, Finish. Done Means at the end says when it is done.
+
+# Size
 
 ## Size the Change
 
@@ -32,7 +30,7 @@ Every time you are asked to make a change follow:
 * Follow the repo's existing style, error handling and dependencies.
 * Add no dependency without the user's agreement.
 
-# First Make it Work
+# Find
 
 ## Laziness Protocol
 
@@ -69,10 +67,45 @@ Every time you are asked to make a change follow:
 * Found in the wrong place: move it where every caller can reach it, in a commit of its own.
 * Test code follows the same rule.
 
+# Design
+
 ## Foundational Thinking
 
 * Get the data shape right before you write the logic.
 * Do first whatever helps every later phase.
+
+## Subtract Before You Add
+
+* Take complexity out before you add anything.
+
+## Redesign From First Principles
+
+* Do not bolt a new requirement onto the old design.
+* Ask what you would have built if it had been there from the start, think that through, and deliver it in pieces.
+
+## Types and Boundaries
+
+* Shape the domain so illegal states cannot be written.
+* Parse outside data once, where it enters; inside, trust it.
+* Keep the business logic in a pure function.
+* Do not silence the compiler.
+* If the code is already clear and local, leave it.
+
+## Make Operations Idempotent
+
+* Running it twice, or running it after a crash halfway through, ends in the same state.
+
+## Separate Before Serializing Shared State
+
+* If they do not need the same mutable thing, give each its own.
+* If they do, allow one writer, and enforce that in the structure.
+
+# Build
+
+## Outcome-Oriented Execution
+
+* Aim at a checkable end state; reach it in small units, each checked before the next.
+* A break in the middle is allowed when you planned it and can undo it.
 
 ## TDD
 
@@ -82,49 +115,10 @@ Every time you are asked to make a change follow:
 * If an honest test is impractical, do not write a bad one.
 * Refactor only under green tests that pin the behavior, and prove the behavior did not change.
 
-## Redesign From First Principles
+## Test Behavior, Not Implementation
 
-* Do not bolt a new requirement onto the old design.
-* Ask what you would have built if it had been there from the start, think that through, and deliver it in pieces.
-
-## Attack the Premise
-
-* Two fixes on one premise failed the same gate: write the premise in one sentence, find what makes it false, and change the design there.
-* No third fix on that premise.
-
-## Subtract Before You Add
-
-* Take complexity out before you add anything.
-
-## Outcome-Oriented Execution
-
-* Aim at a checkable end state; reach it in small units, each checked before the next.
-* A break in the middle is allowed when you planned it and can undo it.
-
-## Build the Lever
-
-* When the same edit repeats over five or more places, do one by hand, then script the rest to match it.
-
-## Architecture
-
-### Types and Boundaries
-
-* Shape the domain so illegal states cannot be written.
-* Parse outside data once, where it enters; inside, trust it.
-* Keep the business logic in a pure function.
-* Do not silence the compiler.
-* If the code is already clear and local, leave it.
-
-### Make Operations Idempotent
-
-* Running it twice, or running it after a crash halfway through, ends in the same state.
-
-### Separate Before Serializing Shared State
-
-* If they do not need the same mutable thing, give each its own.
-* If they do, allow one writer, and enforce that in the structure.
-
-# Then Make it Right
+* The test calls the code the way its user does and checks the result that user would see.
+* If the test would still pass when every function returned nothing, throw it out.
 
 ## Fix Root Causes
 
@@ -133,10 +127,22 @@ Every time you are asked to make a change follow:
 * A guard that only hides the crash is not a fix.
 * A timing test red under load: run it alone. Green alone is the load; red alone is a fault.
 
-## Test Behavior, Not Implementation
+## Attack the Premise
 
-* The test calls the code the way its user does and checks the result that user would see.
-* If the test would still pass when every function returned nothing, throw it out.
+* Two fixes on one premise failed the same gate: write the premise in one sentence, find what makes it false, and change the design there.
+* No third fix on that premise.
+
+## Build the Lever
+
+* When the same edit repeats over five or more places, do one by hand, then script the rest to match it.
+
+# Check
+
+## Guard the Memory
+
+* Run heavy jobs (mutator, test runs, builds, headless browsers) one at a time, in a single process.
+* Cap a heavy job's memory with what the platform offers.
+* A change runs its own test (red before, green after), one to three neighbours by exact name, the linter and the type check. The whole suite runs only when work closes or when asked.
 
 ## Crapper
 
@@ -148,16 +154,6 @@ Every time you are asked to make a change follow:
 
 * Run the dryer tool on the touched files; eliminate duplication that ranks 0.8 or above.
 * Each pair is either made one, or named as not a repeat with the reason (two `match` tables of different enums, two tests that share only their frame).
-
-## Review Before Done
-
-* Once per unit of work, before saying done, a read-only agent reviews the whole diff. A small change: review your own diff against the same list.
-* Its brief: the diff; walk the `MAP.md` tree and search the code with grep; answer each with path:line: a second implementation of a job another one does, code copied from an existing one, an existing one bypassed under another name, a breach of the project rules; or "nothing" with what was searched.
-* Mend every finding before the commit.
-
-## Report What Did Not Run
-
-* A tool that is not installed, failed to start or measured nothing is reported as PASSED OVER, never as a clean result.
 
 ## Mutator
 
@@ -174,27 +170,17 @@ Every time you are asked to make a change follow:
 * The limits count lines as the standard formatter lays them out.
 * Meet them by splitting the file, never by changing the formatter rules.
 
-# Practice
+## Report What Did Not Run
 
-## Report
+* A tool that is not installed, failed to start or measured nothing is reported as PASSED OVER, never as a clean result.
 
-* At the end, report what changed, why, how it was proved, what was PASSED OVER, and the problems found outside the task.
+## Review Before Done
 
-## Guard the Memory
+* Once per unit of work, before saying done, a read-only agent reviews the whole diff. A small change: review your own diff against the same list.
+* Its brief: the diff; walk the `MAP.md` tree and search the code with grep; answer each with path:line: a second implementation of a job another one does, code copied from an existing one, an existing one bypassed under another name, a breach of the project rules; or "nothing" with what was searched.
+* Mend every finding before the commit.
 
-* Run heavy jobs (mutator, test runs, builds, headless browsers) one at a time, in a single process.
-* Cap a heavy job's memory with what the platform offers.
-* A change runs its own test (red before, green after), one to three neighbours by exact name, the linter and the type check. The whole suite runs only when work closes or when asked.
-
-## Guard the Context Window
-
-* Keep the main thread small.
-* Send the bulk elsewhere, and keep the summary.
-
-## Worktree Cleanup
-
-* Find what is safe to remove, confirm nothing still in use needs it, then reclaim the disk.
-* Uncommitted work waits for a decision.
+# Finish
 
 ## Commit and Push
 
@@ -203,3 +189,27 @@ Every time you are asked to make a change follow:
 * When one implementation replaces copies, remove the copies in the same commit and give the count (`git grep -c` before and after).
 * The `MAP.md` files of the touched folders are current in every commit, and the map check passes.
 * Push only when the user asks; never to the main line without their say.
+
+## Worktree Cleanup
+
+* Find what is safe to remove, confirm nothing still in use needs it, then reclaim the disk.
+* Uncommitted work waits for a decision.
+
+## Report
+
+* At the end, report what changed, why, how it was proved, what was PASSED OVER, and the problems found outside the task.
+
+# Throughout
+
+## Guard the Context Window
+
+* Keep the main thread small.
+* Send the bulk elsewhere, and keep the summary.
+
+# Done Means
+
+* The new test failed first and passes now; its neighbours, the linter and the type check pass.
+* No job is done in two places; the copies replaced are gone and counted.
+* The gates of the change's size passed, or are reported as PASSED OVER.
+* The `MAP.md` files of the touched folders are true and the map check passes.
+* The report says what changed, why, how it was proved, and what was found outside the task.

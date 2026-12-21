@@ -1,12 +1,15 @@
 # ub-mode
 
-> Fork of [unclebob/ub-mode](https://github.com/unclebob/ub-mode) that adds a project map tree (`MAP.md` in every meaningful folder), Find Before You Write, a read-only Review Before Commit, and memory guards for heavy jobs.
+> Fork of [unclebob/ub-mode](https://github.com/unclebob/ub-mode) that sizes the procedure to the change, adds a project map tree (`MAP.md` per source folder), Find Before You Write, Hold the Line, a read-only Review Before Done, and orders the rules by work phase.
 
 `ub-mode` is an agent skill that enforces disciplined software engineering principles when writing or changing code. It is loosely based on portions of [@poteto](https://github.com/poteto)'s rules (`poteto-mode` / `pstack`), reduced and paired with deterministic quality-gate tools:
 
-1. **First Make it Work** — Laziness Protocol, Project Map, Find Before You Write, Foundational Thinking, TDD, Redesign From First Principles, Attack the Premise, Subtract Before You Add, Outcome-Oriented Execution, Build the Lever, and Architecture (Model the Domain, Boundary Discipline, Type System Discipline, Make Operations Idempotent, Separate Before Serializing Shared State).
-2. **Then Make it Right** — Fix Root Causes, Sequence Work into Verifiable Units, Test Behavior (Not Implementation), [Crapper](https://github.com/unclebob/crapper) (`CRAP < 10`), [Dryer](https://github.com/unclebob/dryer) (duplication `< 0.8`), [Mutator](https://github.com/unclebob/mutator) (cover the uncovered, kill the survivors, delete dead code), Review Before Commit, Report What Did Not Run, and Refactoring.
-3. **Practice** — Keep a Log, Guard the Memory, Guard the Context Window, Worktree Cleanup, and Commit and Push in small ordered commits.
+1. **Size** — Size the Change (small, normal, work closes) and Hold the Line.
+2. **Find** — Laziness Protocol, Project Map (a `MAP.md` tree), and Find Before You Write.
+3. **Design** — Foundational Thinking, Subtract Before You Add, Redesign From First Principles, Types and Boundaries, Make Operations Idempotent, and Separate Before Serializing Shared State.
+4. **Build** — Outcome-Oriented Execution, TDD, Test Behavior (Not Implementation), Fix Root Causes, Attack the Premise, and Build the Lever.
+5. **Check** — Guard the Memory, [Crapper](https://github.com/unclebob/crapper) (`CRAP < 10`), [Dryer](https://github.com/unclebob/dryer) (duplication `< 0.8`), [Mutator](https://github.com/unclebob/mutator), File Size, Report What Did Not Run, and Review Before Done.
+6. **Finish** — Commit and Push, Worktree Cleanup, and Report; Done Means closes the skill.
 
 ## Companion Tool Repositories
 
