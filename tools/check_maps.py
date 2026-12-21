@@ -19,7 +19,8 @@ Source files are the files git tracks with a source extension, minus the
 glob patterns of a `.mapignore` file at the root (one per line, # comments).
 Usage: check_maps.py [--changed] [--max-intro N] [--max-width N] [--ext .rs,.py] [PATH ...]
   PATH or --changed: check only the maps of the folders that hold those paths
-  (--changed: the files git sees as changed against HEAD, untracked ones included).
+  (--changed: the files git sees as changed against HEAD, untracked ones included),
+  and require a map in every folder from the root down to a folder with changed source.
 Exits 1 on any finding, 2 outside a git repository.
 """
 import argparse
@@ -51,8 +52,25 @@ def tracked_files(root):
 
 
 def changed_files(root):
+    """Files changed against HEAD, untracked ones included; every file before the first commit."""
+    head = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "-q", "HEAD"],
+                          capture_output=True, text=True)
+    if head.returncode:
+        return git_lines(root, "ls-files", "--cached", "--others", "--exclude-standard")
     return git_lines(root, "diff", "--name-only", "HEAD") + git_lines(
         root, "ls-files", "--others", "--exclude-standard")
+
+
+def missing_maps(touched, children, has_map):
+    """Folders on the path to touched source folders that have no map yet."""
+    need = set()
+    for folder in touched:
+        if folder not in children:
+            continue
+        while folder:
+            need.add(folder)
+            folder = folder_of(folder)
+    return sorted(f for f in need if not has_map(f))
 
 
 def read_ignore(root):
@@ -164,6 +182,10 @@ def main(argv=None):
         scope = {"" if d == "." else d for d in scope}
         scope |= {folder_of(d) for d in scope if d}  # a new or removed folder is listed one up
         maps = [m for m in maps if folder_of(m) in scope]
+        touched = {folder_of(p) for p in picked
+                   if PurePosixPath(p).suffix.lower() in exts and not ignored(p, patterns)}
+        for folder in missing_maps(touched, children, lambda f: f"{f}/MAP.md" in tracked):
+            found.append(f"{folder}/: holds or leads to changed source but has no MAP.md")
     if "MAP.md" not in tracked:
         found.append("MAP.md: the root folder has no map")
     for m in maps:

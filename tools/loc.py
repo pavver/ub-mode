@@ -7,14 +7,18 @@ Not counted:
   * the header: the comment lines (license, file banner, shebang) before the first line of code;
   * test code: whole test files (tests/, test/, __tests__/ and spec/ folders, tests.rs,
     test_*.py, *_test.py, *_test.go, *.test.*, *.spec.*), and in Rust the item that
-    follows #[cfg(test)].
+    follows #[cfg(test)], #[cfg(all(test, ...))] or #[cfg(any(test, ...))].
 Lines are counted as they are in the file: format the files you changed first.
 
 Usage: loc.py [--warn 300] [--limit 500] [--all] [--changed] [PATH ...]
   PATH: files or folders; default: the current folder. Only files git tracks or sees as
-  untracked and not ignored are counted. --changed: only the files changed against HEAD.
+  untracked and not ignored are counted.
+  --changed: only the files changed against HEAD (every file when there is no commit yet),
+  each compared with its HEAD version: a file is a finding only when it crossed --limit
+  or grew while above it ("was N, now M").
 Prints the files at or above --warn (every file with --all), largest first.
-Exits 1 when a file is above --limit, 2 outside a git repository.
+Exits 1 on a finding (a file above --limit; with --changed, only new or grown ones),
+2 outside a git repository.
 """
 import argparse
 import os
@@ -84,11 +88,14 @@ def code_only(line):
     return line.split("//", 1)[0]
 
 
+CFG_TEST = re.compile(r"\s*#\[cfg\((test|(all|any)\(.*\btest\b.*)\)\]")
+
+
 def rust_test_lines(lines, start):
-    """Indexes of the lines that belong to items marked #[cfg(test)]."""
+    """Indexes of the lines that belong to items marked as test-only by #[cfg(...)]."""
     skip, i = set(), start
     while i < len(lines):
-        if re.match(r"\s*#\[cfg\(test\)\]", lines[i]):
+        if CFG_TEST.match(lines[i]) and "not(test" not in lines[i]:
             j, depth, opened = i, 0, False
             while j < len(lines):
                 code = code_only(lines[j])
@@ -103,30 +110,51 @@ def rust_test_lines(lines, start):
     return skip
 
 
-def count(path):
-    suffix = PurePosixPath(path).suffix.lower()
-    lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+def count_text(text, suffix):
+    lines = text.splitlines()
     start = strip_header(lines, suffix)
     skip = rust_test_lines(lines, start) if suffix == ".rs" else set()
     return sum(1 for i in range(start, len(lines)) if lines[i].strip() and i not in skip)
 
 
+def count(path):
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    return count_text(text, PurePosixPath(path).suffix.lower())
+
+
+def git(*args, check=True):
+    return subprocess.run(["git", *args], check=check, capture_output=True, text=True)
+
+
 def git_files(command, *args):
-    out = subprocess.run(["git", command, "-z", *args], check=True,
-                         capture_output=True, text=True).stdout
-    return [p for p in out.split("\0") if p]
+    return [p for p in git(command, "-z", *args).stdout.split("\0") if p]
+
+
+def has_head():
+    return git("rev-parse", "--verify", "-q", "HEAD", check=False).returncode == 0
+
+
+def count_at_head(path):
+    """Lines of code of the HEAD version of a file; 0 when it is new."""
+    if not has_head():
+        return 0
+    shown = git("show", f"HEAD:./{path}", check=False)
+    return count_text(shown.stdout, PurePosixPath(path).suffix.lower()) if shown.returncode == 0 else 0
+
+
+def is_source(path):
+    return os.path.isfile(path) and PurePosixPath(path).suffix.lower() in SOURCE \
+        and not is_test_file(path)
 
 
 def source_files(paths, changed):
-    if changed:
-        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], check=True,
-                             capture_output=True, text=True).stdout.strip()
-        rel = [os.path.relpath(os.path.join(top, p)) for p in git_files("diff", "--name-only", "HEAD")]
-        files = rel + git_files("ls-files", "--others", "--exclude-standard")
-    else:
-        files = git_files("ls-files", "--cached", "--others", "--exclude-standard", "--", *paths)
-    return [f for f in files if os.path.isfile(f)
-            and PurePosixPath(f).suffix.lower() in SOURCE and not is_test_file(f)]
+    listed = git_files("ls-files", "--cached", "--others", "--exclude-standard", "--", *paths)
+    if changed and has_head():
+        top = git("rev-parse", "--show-toplevel").stdout.strip()
+        diff = {os.path.relpath(os.path.join(top, p)) for p in git_files("diff", "--name-only", "HEAD")}
+        new = set(git_files("ls-files", "--others", "--exclude-standard", "--", *paths))
+        listed = [f for f in listed if f in diff or f in new]
+    return [f for f in listed if is_source(f)]
 
 
 def main(argv=None):
@@ -137,20 +165,21 @@ def main(argv=None):
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--changed", action="store_true")
     args = ap.parse_args(argv)
-    try:
-        files = source_files(args.paths, args.changed)
-    except subprocess.CalledProcessError:
+    if git("rev-parse", "--show-toplevel", check=False).returncode:
         print("loc: not inside a git repository", file=sys.stderr)
         return 2
-    counts = sorted(((count(f), f) for f in files), reverse=True)
-    over = 0
-    for n, f in counts:
+    rows = sorted(((count(f), f) for f in source_files(args.paths, args.changed)), reverse=True)
+    findings = 0
+    for n, f in rows:
+        was = count_at_head(f) if args.changed else None
+        bad = n > args.limit and (was is None or was <= args.limit or n > was)
+        findings += bad
         if args.all or n >= args.warn:
-            mark = "OVER" if n > args.limit else ("warn" if n >= args.warn else "")
-            print(f"{n:6} {mark:4} {f}")
-        over += n > args.limit
-    print(f"{len(counts)} files, {over} above {args.limit}", file=sys.stderr)
-    return 1 if over else 0
+            mark = "OVER" if bad else ("old" if n > args.limit else ("warn" if n >= args.warn else ""))
+            since = f"  (was {was}, now {n})" if was is not None else ""
+            print(f"{n:6} {mark:4} {f}{since}")
+    print(f"{len(rows)} files, {findings} findings", file=sys.stderr)
+    return 1 if findings else 0
 
 
 if __name__ == "__main__":
